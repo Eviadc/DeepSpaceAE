@@ -117,6 +117,7 @@ internal sealed partial class GameSession
                     {
                         if(filter.Length==0 || buffer.Composition.Volume>=buffer.Capacity || buffer.Composition.Volume>0 && buffer.Composition.Signature!=filter) break;
                         if(liquid.Composition.Volume==0 || liquid.Composition.Signature!=filter) continue;
+                        if(buffer.Capacity-buffer.Composition.Volume<liquid.Composition.RatioUnit) break;
                         source=container; target=device;
                     }
                     else
@@ -128,7 +129,7 @@ internal sealed partial class GameSession
                         source=device; target=container;
                     }
                     attempts++; operations++;
-                    LiquidStorage.NetworkTransfer(source,target);
+                    LiquidStorage.NetworkTransfer(source,target,exactRecipe:output);
                 }
             }
         }

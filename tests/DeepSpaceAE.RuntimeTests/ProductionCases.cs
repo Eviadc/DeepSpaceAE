@@ -380,8 +380,8 @@ public sealed partial class RuntimePilot
             ModHelper.SetModData(Product,"steve_stock",string.Join("\n",stock)); ModHelper.SetModDataInt(Product,"steve_served_day",-1);
             var client=(StoreClient)Adapter.Call(AcquisitionInstance(),"CreateSteve",StoreStation.GetDayCounter())!;
             PlayerStore.Instance.currentClientInstance=StoreClientInstance.CreateClientInstance(client); client.mainDialogue.ExecuteEndAction();
-            foreach(string kind in new[]{"item_storage_bus","import_bus","export_bus","pipeline"})
-                Check(table.childItems.Any(i=>i.identifier==Product+"."+kind),"Late-listed stock was crowded out: "+kind);
+            foreach(string id in stock.Distinct())
+                Check(table.childItems.Any(i=>i.identifier==id),"First-pass item was crowded out: "+id);
             Check(table.childItems.Count(i=>i.identifier==Product+".wireless_connector")%2==0,"Reduced stock contains half a wireless pair.");
         }
         finally
@@ -390,7 +390,7 @@ public sealed partial class RuntimePilot
             table.SetShape(width,height); PlayerStore.Instance.currentClientInstance=oldClient;
             foreach(var pair in backup) if(pair.Value==null) ModHelper.RemoveModData(Product,pair.Key); else ModHelper.SetModData(Product,pair.Key,pair.Value);
         }
-        details="All stock chances forced present at maximum reduced quantities: actual supplier placement on the native 18x4 counter still offers storage/import/export buses and cables, with only complete wireless pairs. Original counter and appointment state restored.";
+        details="Both stock passes forced to maximum quantity. The native 18x4 counter displays every first-pass item type and only complete wireless pairs. Original counter and appointment state restored.";
     }
     private void UsabilityContainerBuses()
     {

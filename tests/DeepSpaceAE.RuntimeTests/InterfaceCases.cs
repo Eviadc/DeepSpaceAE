@@ -12,6 +12,7 @@ public sealed partial class RuntimePilot
 {
     private const BindingFlags NativeFlags=BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
     private GameItem input=null!,fluid=null!,tankA=null!,tankB=null!,cargo=null!;
+    private GameItem tankBus=null!;
     private bool interfaceMenuOpened,interfaceReloadWaiting,interfaceReloadReady;
     private float interfaceMenuAt;
     private int[] interfaceIds=Array.Empty<int>();
@@ -95,7 +96,13 @@ public sealed partial class RuntimePilot
             bool occupied=root.childItems.Any(i=>i.modifiedShape.minX<gx+w && i.modifiedShape.maxX>=gx && i.modifiedShape.minY<gy+h && i.modifiedShape.maxY>=gy);
             if(!occupied) {x=gx;y=gy;free=true;}
         }
-        Check(free,"No free native rectangle for the interface fixture ("+w+"x"+h+").");
+        if(!free)
+        {
+            Guard(); // Reserve a fresh rectangle next to other mods' starter items.
+            x=root.inventoryShape.width+1;
+            y=0;
+            root.SetShape(x+w,Math.Max(h,root.inventoryShape.height));
+        }
         At(core,x,y); At(terminal,x+4,y+1); At(drive,x+6,y+1); At(input,x+8,y+1); At(fluid,x,y+4);
         At(tankA,x+3,y+4); At(tankB,x+tankBX,y+4);
         for(int dx=1;dx<=Math.Max(8,tankBX);dx++)
@@ -107,6 +114,7 @@ public sealed partial class RuntimePilot
                 Adapter.Move(bus,(GameInventory)Adapter.Static("PartStorage","Inventory",wire)!);
                 Adapter.Static("PartStorage","Number",bus,"cable_face",2);
                 Adapter.Static("PartStorage","Number",bus,"priority",dx==3?20:10);
+                if(dx==3) tankBus=bus;
                 bus.ToggleSlotItem();
             }
         }
@@ -170,8 +178,71 @@ public sealed partial class RuntimePilot
         StartCoroutine(Screenshot("01-terminal-compact"));
         details="Live native terminal: built-in tag filters, compact viewport and cable-port overlays; native EndDrag(false) deposits a real item into disk and finishes cleanup. Screenshot requested.";
     }
+    private void InterfaceReagentAccess()
+    {
+        WaterHelper.EmptyContainer(tankA);
+        NativeWater(tankA,10);
+        var tablet=Spawn("water_tablet");
+        Add(tablet);
+        bool Apply(GameItem tool)
+        {
+            var args=new object?[]{tool,tankA,null,terminal,false};
+            if(!(bool)Adapter.Call(Adapter.Session,"BeginLiquidAction",args)!) return false;
+            try { tool.Target(tankA); return true; }
+            finally { Adapter.Call(Adapter.Session,"EndLiquidAction",(object?)null); }
+        }
+        try
+        {
+            Adapter.Static("PartStorage","Number",tankBus,"access",1);
+            Check(!Apply(tablet) && !((GameItemElement)tablet).IsDestroyed() && WaterHelper.GetTotalVolume(tankA)==10000,
+                "Extract-only terminal accepted a soluble tablet or modified the original liquid.");
+            var dropper=Spawn("1ml_dropper"); Add(dropper);
+            WaterHelper.EmptyContainer(dropper);
+            Check(Apply(dropper) && WaterHelper.GetTotalVolume(dropper)==1000 && WaterHelper.GetTotalVolume(tankA)==9000,
+                "An empty dropper failed to draw from an extract-only tank.");
+            Adapter.Static("PartStorage","Number",tankBus,"access",2);
+            Check(Apply(dropper) && WaterHelper.IsEmpty(dropper) && WaterHelper.GetTotalVolume(tankA)==10000,
+                "A filled dropper failed to pour into an insert-only tank.");
+            WaterHelper.AddLiquid(tankA,Liquid.LIQUID_WATER,WaterHelper.GetFreeCapacity(tankA));
+            int full=WaterHelper.GetTotalVolume(tankA);
+            Check(!Apply(tablet) && !((GameItemElement)tablet).IsDestroyed() && WaterHelper.GetTotalVolume(tankA)==full,
+                "Dissolving a tablet displaced stock from an insert-only tank.");
+            WaterHelper.EmptyContainer(tankA); NativeWater(tankA,10);
+            int added=ChemicalHelper.GetTotalVolume(tablet);
+            Check(Apply(tablet) && ((GameItemElement)tablet).IsDestroyed() && WaterHelper.GetTotalVolume(tankA)==10000+added,
+                "Insert-only terminal failed to dissolve a fitting tablet through the native callback.");
+        }
+        finally { Adapter.Static("PartStorage","Number",tankBus,"access",0); }
+    }
+
+    private void InterfaceExactRefill()
+    {
+        WaterHelper.EmptyContainer(fluid);
+        WaterHelper.EmptyContainer(tankA);
+        string water=Liquid.LIQUID_WATER, mineral=Liquid.LIQUID_MINERAL;
+        WaterHelper.AddLiquid(fluid,water,6666665);
+        WaterHelper.AddLiquid(fluid,mineral,13333330);
+        WaterHelper.AddLiquid(tankA,water,3);
+        WaterHelper.AddLiquid(tankA,mineral,6);
+        var composition=Adapter.Field(Adapter.Static("LiquidStorage","Read",tankA)!,"Composition")!;
+        string previous=(string)Adapter.Static("InterfaceStorage","Output",fluid)!;
+        try
+        {
+            Adapter.Static("PartStorage","String",fluid,"interface_output",(string)Adapter.Property(composition,"Signature")!);
+            for(int i=0;i<2;i++) Adapter.Call(Adapter.Session,"PumpInterfaces");
+            int Part(GameItem item,string id)=>item.GetTagReadonly(Liquid.GetCurrentPartFromId(id)).GetInt();
+            Check(Part(fluid,water)==6666666 && Part(fluid,mineral)==13333332 && Part(tankA,water)==2 && Part(tankA,mineral)==4,
+                "Partial output refill changed the selected recipe or consumed a fractional ratio unit on retry.");
+        }
+        finally
+        {
+            Adapter.Static("PartStorage","String",fluid,"interface_output",previous);
+            WaterHelper.EmptyContainer(fluid); WaterHelper.EmptyContainer(tankA);
+        }
+    }
     private void InterfaceStrict()
     {
+        InterfaceReagentAccess();
         Adapter.Call(Adapter.Session,"Close");
         foreach(var item in new[]{fluid,tankA,tankB}) WaterHelper.EmptyContainer(item);
         NativeWater(tankA,500); NativeWater(tankB,700,true); NativeWater(fluid,200);
@@ -179,7 +250,7 @@ public sealed partial class RuntimePilot
         Adapter.Call(Adapter.Session,"PumpInterfaces");
         Check(WaterHelper.GetTotalVolume(fluid)==0 && WaterHelper.GetTotalVolume(tankA)==700000 && WaterHelper.GetTotalVolume(tankB)==700000,"Strict input merged a different composition or failed to move.");
         Adapter.Call(Adapter.Session,"OpenPart",drive); StartCoroutine(Screenshot("02-horizontal-drive-bays"));
-        details="Native exact-component input: 200ml pure water joins 500ml identical water; 700ml different-composition container is unchanged. Ten horizontal real drive bays shown.";
+        details="Extract-only rejected a soluble tablet and insert-only accepted it. Native exact-component input: 200ml pure water joins 500ml identical water; 700ml different-composition container is unchanged. Ten horizontal real drive bays shown.";
     }
     private void InterfaceMixed()
     {
@@ -213,7 +284,8 @@ public sealed partial class RuntimePilot
         Check(fluid.MayTarget(target) && fluid.CanTarget(target),"Native container target rejected."); fluid.Target(target);
         Check(WaterHelper.GetTotalVolume(target)==500000 && WaterHelper.GetTotalVolume(fluid)==0,"Native interface pouring did not transfer real liquid.");
         ItemSelectHandler.current.EndSelect(); report.nativeLiquidClickTested=true;
-        details="Event-driven output supplies only the chosen liquid. Actual native single-click selection and native Target pour 500ml into a real container; unmatched stock is untouched.";
+        InterfaceExactRefill();
+        details="Verified exact partial refill and retry on a 1:2 recipe. Event-driven output supplies only the chosen liquid. Actual native single-click selection and native Target pour 500ml into a real container; unmatched stock is untouched.";
     }
     private void InterfaceSave()
     {
@@ -249,7 +321,7 @@ public sealed partial class RuntimePilot
     {
         const string table=Product+".scavenging";
         var entries=ModHelper.GetLootEntries(table);
-        Check(entries.Count==17 && entries.All(e=>e.weight>0 && e.id.StartsWith(Product+".",StringComparison.Ordinal))
+        Check(entries.Count==19 && entries.All(e=>e.weight>0 && e.id.StartsWith(Product+".",StringComparison.Ordinal))
             && entries.All(e=>e.id!=Product+".energy_receiver" && e.id!=Product+".fluid_interface"),"Native AE scavenging table has invalid candidates.");
         foreach(var group in new[]{TableGroupMaster.dumpingGroundTG,TableGroupMaster.dumpingGroundFreshTG})
         {
@@ -263,6 +335,6 @@ public sealed partial class RuntimePilot
     private void InterfaceLoot()
     {
         CheckScavengingLoot();
-        details="Before and after real save/reload: both native scavenging groups contain one AE entry at weight 20, all 17 candidates exclude the energy receiver and separate fluid interface, and native filtered group rolls resolve AE items. Scavenging UI and random drop rates were not exercised.";
+        details="Before and after real save/reload: both native scavenging groups contain one AE entry at weight 20, all 19 candidates exclude the energy receiver and separate fluid interface, and native filtered group rolls resolve AE items. Scavenging UI and random drop rates were not exercised.";
     }
 }

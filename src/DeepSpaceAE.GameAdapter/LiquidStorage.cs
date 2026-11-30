@@ -15,14 +15,14 @@ internal sealed class LiquidSnapshot
 }
 internal static class LiquidStorage
 {
-    [ThreadStatic] internal static GameItem? NetworkTarget;
+    [ThreadStatic] internal static GameItem? ExactTarget;
     [ThreadStatic] internal static int? SplitLimit;
-    internal static void NetworkTransfer(GameItem source,GameItem target)
+    internal static void NetworkTransfer(GameItem source,GameItem target,bool exactRecipe=false)
     {
-        var previous=NetworkTarget;
-        NetworkTarget=target;
+        var previous=ExactTarget;
+        ExactTarget=exactRecipe || FluidDrawer.IsDrawer(target) ? target : null;
         try { WaterHelper.TransferLiquid(source,target); }
-        finally { NetworkTarget=previous; }
+        finally { ExactTarget=previous; }
     }
     // Only complete units of the reduced ratio fit. Native largest-remainder rounding
     // would otherwise change a 1:2 mixture when only one or two microlitres remain.

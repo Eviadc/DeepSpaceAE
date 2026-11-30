@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using DeepSpaceAE.Core.Network;
 using Xunit;
@@ -12,27 +13,34 @@ public sealed class AcquisitionTests
         Assert.Equal(19,AcquisitionCatalog.Offers.Select(o=>o.Id).Distinct().Count());
         Assert.DoesNotContain(AcquisitionCatalog.Offers,o=>o.Id=="deepspaceae.energy_receiver");
         Assert.DoesNotContain(AcquisitionCatalog.Offers,o=>o.Id=="deepspaceae.fluid_interface");
-        Assert.Contains(AcquisitionCatalog.Offers,o=>o.Id=="deepspaceae.wireless_connector" && o.Minimum>=2);
         Assert.Equal(350,AcquisitionCatalog.Price("deepspaceae.energy_receiver"));
-        Assert.All(AcquisitionCatalog.Offers,o=>{ Assert.InRange(o.Chance,1,100); Assert.True(o.Price>0); Assert.InRange(o.Minimum,1,o.Maximum); });
-        Assert.Equal(AcquisitionCatalog.Offers.Count,AcquisitionCatalog.RollStock(_=>true,(min,_)=>min).Distinct().Count());
+        foreach(var offer in AcquisitionCatalog.Offers)
+        {
+            Assert.InRange(offer.FirstChance,1,100);
+            Assert.InRange(offer.BulkChance,1,offer.FirstChance-1);
+            Assert.True(offer.Price>0 && offer.FirstQuantity>0);
+            Assert.InRange(offer.BulkMinimum,offer.FirstQuantity+1,offer.BulkMaximum);
+        }
         Assert.All(AcquisitionCatalog.Starter,id=>Assert.Contains(AcquisitionCatalog.Offers,o=>o.Id==id));
     }
-    [Fact]
-    public void StockRollHonorsEveryQuantityAndGuaranteesCableAndCapacityCards()
+    [Theory]
+    [InlineData(true,true)]
+    [InlineData(true,false)]
+    [InlineData(false,true)]
+    [InlineData(false,false)]
+    public void BothPassesRollEveryOfferIndependently(bool first,bool bulk)
     {
-        var basic=AcquisitionCatalog.RollStock(p=>p==100,(min,_)=>min);
-        Assert.Equal(3,basic.Count(id=>id=="deepspaceae.pipeline"));
-        Assert.Equal(3,basic.Count(id=>id=="deepspaceae.capacity_upgrade"));
-        Assert.Equal(12,basic.Count);
-        Assert.Single(basic,id=>id=="deepspaceae.tag_upgrade");
-        Assert.Equal(AcquisitionCatalog.Wireless,basic[0]);
-        Assert.Single(basic,id=>id=="deepspaceae.disk_large");
-        Assert.Equal(2,basic.Count(id=>id=="deepspaceae.disk_small"));
-        var all=AcquisitionCatalog.RollStock(_=>true,(_,max)=>max);
-        foreach(var offer in AcquisitionCatalog.Offers)
-            Assert.Equal(offer.Maximum+AcquisitionCatalog.GuaranteedStock.Count(id=>id==offer.Id),all.Count(id=>id==offer.Id));
-        Assert.Throws<InvalidOperationException>(()=>AcquisitionCatalog.RollStock(_=>true,(_,max)=>max+1));
+        var offers=AcquisitionCatalog.Offers;
+        var chances=new List<int>();
+        var rolled=AcquisitionCatalog.RollStock(p=>{
+            chances.Add(p);
+            return chances.Count<=offers.Count ? first : bulk;
+        },(_,max)=>max);
+        Assert.Equal(offers.Select(o=>o.FirstChance).Concat(offers.Select(o=>o.BulkChance)),chances);
+        var expected=offers.SelectMany(o=>Enumerable.Repeat(o.Id,first?o.FirstQuantity:0))
+            .Concat(offers.SelectMany(o=>Enumerable.Repeat(o.Id,bulk?o.BulkMaximum:0)));
+        Assert.Equal(expected,rolled);
+        Assert.Equal(rolled.ToArray(),AcquisitionCatalog.PairWirelessStock(rolled).ToArray());
     }
     [Fact]
     public void StarterKitAndUpgradeCostMatchTheAgreedBaseline()
@@ -44,28 +52,17 @@ public sealed class AcquisitionTests
         Assert.DoesNotContain("deepspaceae.disk_large",AcquisitionCatalog.Starter);
     }
     [Fact]
-    public void WirelessOffersAreGuaranteedAndAlwaysContainCompletePairs()
+    public void SavedOrdersKeepTheirOrderAndOfferOnlyWholeWirelessPairs()
     {
-        foreach(bool optional in new[]{false,true})
-        foreach(bool maximum in new[]{false,true})
-        {
-            var stock=AcquisitionCatalog.RollStock(chance=>chance==100 || optional,(min,max)=>maximum?max:min);
-            int count=maximum?4:2;
-            Assert.Equal(count,stock.Count(id=>id==AcquisitionCatalog.Wireless));
-            Assert.All(stock.Take(count),id=>Assert.Equal(AcquisitionCatalog.Wireless,id));
-        }
-        var old=new[]{AcquisitionCatalog.Wireless,"deepspaceae.core",AcquisitionCatalog.Wireless,AcquisitionCatalog.Wireless};
-        Assert.Equal(new[]{AcquisitionCatalog.Wireless,AcquisitionCatalog.Wireless,"deepspaceae.core"},AcquisitionCatalog.PairWirelessStock(old));
-    }
-    [Fact]
-    public void SmallerLotsLeaveRoomForLaterStockWhileRetainingGuaranteedSupplies()
-    {
-        var maximal=AcquisitionCatalog.RollStock(_=>true,(_,max)=>max);
-        Assert.InRange(maximal.Count,30,55);
-        Assert.True(AcquisitionCatalog.Offers.Sum(o=>o.Chance/100.0*(o.Minimum+o.Maximum)/2)+AcquisitionCatalog.GuaranteedStock.Count<30);
-        Assert.All(AcquisitionCatalog.GuaranteedStock,id=>Assert.Contains(id,maximal));
-        Assert.Contains("deepspaceae.export_bus",maximal);
-        Assert.Contains("deepspaceae.pipeline",maximal);
-        Assert.Equal(4,maximal.Count(id=>id==AcquisitionCatalog.Wireless));
+        var wireless=AcquisitionCatalog.Wireless;
+        var old=new[]{wireless,"core",wireless,wireless};
+        Assert.Equal(new[]{"core",wireless,wireless},AcquisitionCatalog.PairWirelessStock(old));
+        var current=new[]{"core",wireless,wireless,"drawer",wireless,wireless,wireless,wireless};
+        Assert.Equal(current,AcquisitionCatalog.PairWirelessStock(current));
+        var guaranteed=AcquisitionCatalog.RollStock(p=>p==100,(min,_)=>min);
+        Assert.Equal(2,guaranteed.Count(id=>id=="deepspaceae.disk_small"));
+        Assert.Single(guaranteed,id=>id=="deepspaceae.disk_large");
+        Assert.Single(guaranteed,id=>id=="deepspaceae.tag_upgrade");
+        Assert.Throws<InvalidOperationException>(()=>AcquisitionCatalog.RollStock(_=>true,(_,max)=>max+1));
     }
 }

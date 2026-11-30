@@ -59,8 +59,9 @@ internal static class LiquidNativeTransferPatch
     {
         __state=LiquidStorage.SplitLimit;
         LiquidStorage.SplitLimit=null;
-        if(!FluidDrawer.IsDrawer(__1) || !(ReferenceEquals(LiquidStorage.NetworkTarget,__1)
-            || ModEntry.ActiveSession?.TerminalPour==true)) return true;
+        bool exact=ReferenceEquals(LiquidStorage.ExactTarget,__1)
+            || FluidDrawer.IsDrawer(__1) && ModEntry.ActiveSession?.TerminalPour==true;
+        if(!exact) return true;
         int allowed=LiquidStorage.ExactFill(LiquidStorage.Read(__0).Composition,LiquidStorage.Read(__1));
         if(allowed==0) return false;
         LiquidStorage.SplitLimit=allowed;
@@ -73,7 +74,7 @@ internal static class LiquidNativeTransferPatch
     { if(__runOriginal) ModEntry.ActiveSession?.LiquidChanged(__0,__1); }
 }
 [HarmonyPatch(typeof(WaterHelper),nameof(WaterHelper.SplitProportionally))]
-internal static class DrawerPourAmountPatch
+internal static class ExactPourAmountPatch
 {
     [HarmonyPrefix]
     private static void Prefix(ref int amount)
@@ -123,21 +124,39 @@ internal sealed partial class GameSession
             // apply to the target. Preserve the game's own volume/filter semantics.
             bool reverse=WaterHelper.IsFaucet(target) || (target.IsTag(WaterHelper.LIQUID_CONTAINER_TAG)
                 && source.IsTag(WaterHelper.LIQUID_CONTAINER_DROPPER_TAG) && WaterHelper.IsEmpty(source));
-            void Check(GameItem terminal,GameItem container,bool? extracts)
+            void Check(GameItem terminal,GameItem container,bool extract,bool insert)
             {
                 var view=Read(terminal);
                 if(!ReferenceEquals(openTerminal,terminal) || !view.LiquidPolicies.TryGetValue(container,out var policies))
                     throw new Rejected(UiText.Get("error_item_inaccessible"));
                 var tags=PartStorage.Tags(container);
-                if(!policies.Exists(p=>extracts.HasValue?(extracts.Value?p.CanExtract(container.identifier,tags):p.CanInsert(container.identifier,tags)):
-                    p.CanExtract(container.identifier,tags) || p.CanInsert(container.identifier,tags)))
+                if((extract && !policies.Exists(p=>p.CanExtract(container.identifier,tags)))
+                    || (insert && !policies.Exists(p=>p.CanInsert(container.identifier,tags))))
                     throw new Rejected(UiText.Get("error_liquid_access"));
             }
-            if(sourceTerminal!=null) Check(sourceTerminal,source,!reverse);
-            if(targetTerminal!=null) Check(targetTerminal,target,source.IsTag(WaterHelper.LIQUID_CONTAINER_TAG)?reverse:(bool?)null);
+            if(sourceTerminal!=null) Check(sourceTerminal,source,extract:!reverse,insert:reverse);
+            if(targetTerminal!=null)
+            {
+                var access=TargetAccess(source,target,reverse);
+                Check(targetTerminal,target,access.Extract,access.Insert);
+            }
             writing=true; TerminalPour=true; entered=true; return true;
         }
         catch(Exception e) { Error(e); return false; }
+    }
+    private static (bool Extract,bool Insert) TargetAccess(GameItem source,GameItem target,bool reverse)
+    {
+        if(source.IsTag(WaterHelper.LIQUID_CONTAINER_TAG)) return (reverse,!reverse);
+        if(source.IsTag(ChemicalHelper.SOLUBLE_TAG))
+        {
+            // Native DissolveInto displaces existing liquid if the reagent does not fit.
+            bool displaces=ChemicalHelper.GetTotalVolume(source)>WaterHelper.GetFreeCapacity(target)
+                && !WaterHelper.IsEmpty(target);
+            return (displaces,true);
+        }
+        if(source.identifier is "water_test_strip" or "aquascan" or "chem_scanner") return (true,false);
+        // Purifiers replace components. Other native or mod callbacks have unknown effects.
+        return (true,true);
     }
     internal void EndLiquidAction(Exception? error)
     {
