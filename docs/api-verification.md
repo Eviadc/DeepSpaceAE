@@ -1,7 +1,7 @@
 # 游戏API绑定
 
-目标：Windows x64，100-Rev13，Application.version `0.46D`，Steam Build `26525552`。
-Assembly-CSharp.dll SHA-256：`725cb999d019dff1ff31bed353c7f9bb8d81a7605a15de1f80f5a3a6cf7b1d05`。
+目标：Windows x64，101-Rev5，Application.version `1.0.1.5`，Steam Build `27316719`。
+Assembly-CSharp.dll SHA-256：`7736da3ff7d3278d7eea21e7205d1b19fef173643c4f86cad034c829b9997d6d`。
 构建对该程序集实施版本门禁；更换游戏版本需重新核验，不能仅修改哈希。
 
 | 功能 | 绑定与约束 |
@@ -20,11 +20,17 @@ Assembly-CSharp.dll SHA-256：`725cb999d019dff1ff31bed353c7f9bb8d81a7605a15de1f8
 | 开局/获取 | StartingScenario、ModData、NetworkUpgrade及当前世界注册生命周期 |
 | 商人 | PaperBook/PhoneUI/通讯录及原生来访队列、供货和交易流程 |
 
-Harmony目标必须是具体方法；不修补抽象GameItem.Destroy。打包前对当前DLL运行56项只读PE目标审计及游戏原生能力扫描。
+Harmony目标必须是具体方法；不修补抽象GameItem.Destroy。打包前对当前DLL运行只读PE目标审计及游戏原生能力扫描。
 0.17.1 起不声明弃用能力。界面直接调用原版 UI/TMPro 的公开 API；抽屉优化通过原版 ModReflect 查找并缓存游戏私有成员及绑定委托。引用全部 Private=false，不复制到发布目录。
 
 游戏指南与APIChanges可辅助定位，但开发中API不自动视为已发布接口。
 编译与PE审计不执行Unity、Harmony、物品副作用或保存读取；这些范围须按[功能用例](functional-cases.md)分别验收。
+
+## 101-Rev5 核验（0.18.1-alpha）
+
+- `ModGameVersion.Current` 返回 `1.0.1.5`，与主菜单标签 `VERSION 101-Rev5` 分开；清单需使用前者。
+- `ItemMultiSelectHandler.ComputeBandItems(Rect)` 不再有 `bandInventory`、`bandWindow` 两个私有字段。原版可跨库存框选；AE 用仍存在的 `pressPosition` 判断框选是否从终端窗口开始，仅在终端选择虚拟物品，在其他窗口保留原版行为。
+- Release 构建、63 项 Harmony 绑定审计和原生 ModScanner 通过。没有声明新能力或改动存档格式；未在 Unity 中验证启用、终端框选或存档重载。
 
 ## 100-Rev13 核验（0.15.1，2026-11-11）
 

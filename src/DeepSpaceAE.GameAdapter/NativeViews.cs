@@ -29,8 +29,8 @@ internal sealed partial class GameSession
     private bool liquidMode;
     private readonly Dictionary<string, Sprite> filterSprites = new(StringComparer.Ordinal);
 
-    internal VirtualInventory? BandSurface(GameInventory inventory, PixelWindow window)
-        => terminalGrid != null && (ReferenceEquals(inventory,terminalGrid) || ReferenceEquals(window,terminalWindow)) ? terminalGrid : null;
+    internal VirtualInventory? BandSurface(PixelWindow? window)
+        => window != null && ReferenceEquals(window,terminalWindow) ? terminalGrid : null;
     internal void RememberTerminalWindow() => terminalWindowState?.Capture();
     private void CloseTerminal()
     {

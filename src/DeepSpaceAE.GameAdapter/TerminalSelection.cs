@@ -19,9 +19,13 @@ internal static class TerminalSelection
 internal static class TerminalBandPatch
 {
     [HarmonyPrefix]
-    private static bool Prefix(Rect __0, GameInventory ___bandInventory, PixelWindow ___bandWindow, ref List<GameItemElement> __result)
+    private static bool Prefix(Rect __0, Vector3 ___pressPosition, ref List<GameItemElement> __result)
     {
-        var surface=ModEntry.ActiveSession?.BandSurface(___bandInventory,___bandWindow);
+        var session=ModEntry.ActiveSession;
+        if(session==null) return true;
+        // Rev5 collects multiple inventories; only a band started in the terminal selects its mirrors.
+        var window=RenderHandler.RaycastFindParentElement<PixelWindow>(___pressPosition);
+        var surface=session.BandSurface(window);
         if(surface==null) return true;
         TerminalSelection.Surface=surface; __result=surface.BandItems(__0); return false;
     }
