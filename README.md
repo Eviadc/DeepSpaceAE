@@ -2,7 +2,7 @@
 
 为《深空当铺 / Probably Stolen》加入 AE 风格的存储网络：把容器、硬盘和机器接入无频道上限的线缆，通过终端统一查找和取放物品。
 
-当前版本：**0.18.1-alpha**。目标游戏：**100-Rev13 / Application.version 0.46D / Steam Build 26525552，Windows x64**。
+当前版本：**0.18.1-alpha**。目标游戏：**101-Rev5 / Application.version 1.0.1.5 / Steam Build 27316719，Windows x64**。
 
 ## 功能
 

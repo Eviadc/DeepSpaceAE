@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 root = Path(__file__).resolve().parents[1]
+target = json.loads((root / "docs/target-build.json").read_text(encoding="utf-8"))
 files = {
     "DeepSpaceAE/DeepSpaceAE.Core.dll": root / "src/DeepSpaceAE.Core/bin/Release/netstandard2.1/DeepSpaceAE.Core.dll",
     "DeepSpaceAE/DeepSpaceAE.GameAdapter.dll": root / "src/DeepSpaceAE.GameAdapter/bin/Release/netstandard2.1/DeepSpaceAE.GameAdapter.dll",
@@ -52,7 +53,10 @@ for locale in ("en", "zh"):
 for source in files.values():
     if not source.is_file():
         raise SystemExit(f"Missing package input: {source.name}. Build the game adapter first.")
-declared = ET.parse(files["DeepSpaceAE/manifest.xml"]).getroot().findall("Assemblies/Assembly")
+manifest = ET.parse(files["DeepSpaceAE/manifest.xml"]).getroot()
+if [e.text for e in manifest.findall("GameVersions/Version")] != [target["gameApplicationVersion"]]:
+    raise SystemExit("Manifest GameVersions does not match docs/target-build.json.")
+declared = manifest.findall("Assemblies/Assembly")
 assert sorted(e.text for e in declared) == sorted(Path(n).name for n in files if n.endswith(".dll"))
 assert sorted(Path(n).name for n in files if n.endswith(".dll")) == ["DeepSpaceAE.Core.dll", "DeepSpaceAE.GameAdapter.dll"]
 if subprocess.check_output(["git", "status", "--porcelain"], cwd=root, text=True):
@@ -66,7 +70,7 @@ for name, path in files.items():
         stem = Path(name).stem
         dimensions = (288,211) if stem=="steve-portrait" else (19,19) if stem=="engineer-start" else (16,48) if stem=="wrench" else (48,48) if stem == "core" or stem.startswith("core-") else (32,32) if stem.startswith("fluid-drawer") or stem in ("drawer-controller","drawer-controller-off","drive","drive-off","energy-receiver","energy-receiver-off","drawer","terminal","terminal-off","item-interface","item-interface-off","fluid-interface","fluid-interface-off","wireless-connector","wireless-connector-off") else (32,16) if stem in ("disk-small","disk-large","disk-ghost","steve-contact") else (16,16)
         assert data[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", data[16:24]) == dimensions
-version = ET.parse(files["DeepSpaceAE/manifest.xml"]).getroot().findtext("ModVersion")
+version = manifest.findtext("ModVersion")
 assert version == "0.18.1-alpha"
 audit_path = root / "artifacts/validation/game-patch-audit.json"
 if not audit_path.is_file():
@@ -75,7 +79,7 @@ audit = json.loads(audit_path.read_text())
 assert audit["success"] is True and audit["findings"]
 assert all(f["Result"] == "PASS" for f in audit["findings"])
 assert audit["adapterSha256"] == hashlib.sha256(files["DeepSpaceAE/DeepSpaceAE.GameAdapter.dll"].read_bytes()).hexdigest()
-assert audit["gameSha256"] == "725cb999d019dff1ff31bed353c7f9bb8d81a7605a15de1f80f5a3a6cf7b1d05"
+assert audit["gameSha256"] == target["assemblyCSharpSha256"]
 scan_path = root / "artifacts/validation/game-mod-scan.json"
 if not scan_path.is_file():
     raise SystemExit("Missing native mod scan; run scripts/build-game.ps1 or scripts/build-game.sh first.")
@@ -85,7 +89,7 @@ assert scan["manifestSha256"] == hashlib.sha256(files["DeepSpaceAE/manifest.xml"
 for name, path in files.items():
     if name.endswith(".dll"):
         assert scan["dllSha256"][path.name] == hashlib.sha256(path.read_bytes()).hexdigest()
-output = root / "artifacts/packages" / f"DeepSpaceAE-{version}-100-Rev13-{revision[:7]}.zip"
+output = root / "artifacts/packages" / f"DeepSpaceAE-{version}-{target['gameLabel']}-{revision[:7]}.zip"
 if output.exists():
     with zipfile.ZipFile(output) as previous:
         expected = set(files) | {"DeepSpaceAE/build-info.json"}
@@ -101,10 +105,10 @@ output.parent.mkdir(parents=True, exist_ok=True)
 hashes = {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in files.items()}
 info = {
     "sourceCommit": revision,
-    "gameLabel": "100-Rev13",
-    "gameApplicationVersion": "0.46D",
-    "steamBuildId": "26525552",
-    "referenceAssemblySha256": "725cb999d019dff1ff31bed353c7f9bb8d81a7605a15de1f80f5a3a6cf7b1d05",
+    "gameLabel": target["gameLabel"],
+    "gameApplicationVersion": target["gameApplicationVersion"],
+    "steamBuildId": target["steamBuildId"],
+    "referenceAssemblySha256": target["assemblyCSharpSha256"],
     "configuration": "Release",
     "patchMetadataAudit": {"status": "PASS", "declarations": len(audit["findings"]), "execution": "NOT RUN"},
     "nativeModScan": {"status": "PASS", "methods": scan["scan"]["MethodsScanned"],
