@@ -1,8 +1,8 @@
 {
-  "gameLabel": "101-Rev5",
-  "gameApplicationVersion": "1.0.1.5",
-  "steamBuildId": "27316719",
+  "gameLabel": "102-Rev2",
+  "gameApplicationVersion": "1.0.2.2",
+  "steamBuildId": "27617545",
   "platform": "Windows x64",
-  "assemblyCSharpSha256": "7736da3ff7d3278d7eea21e7205d1b19fef173643c4f86cad034c829b9997d6d",
+  "assemblyCSharpSha256": "ef911b18e4a8e918078a73750544035380c96faf4bac3d828c209fccc89cde59",
   "referenceRedistributionAllowed": false
 }

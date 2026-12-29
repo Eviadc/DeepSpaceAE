@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <Version>0.18.2</Version>
+    <Version>0.18.3</Version>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DeepSpaceAE.Core/DeepSpaceAE.Core.csproj" />
-    <!-- Real, local Steam Build 27316719 references. Never copy to output. -->
+    <!-- Real, local Steam Build 27617545 references. Never copy to output. -->
     <Reference Include="Assembly-CSharp" HintPath="$(GameManagedDir)/Assembly-CSharp.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(GameManagedDir)/UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(GameManagedDir)/UnityEngine.CoreModule.dll" Private="false" />
@@ -27,7 +27,7 @@
     <GetFileHash Files="$(GameManagedDir)/Assembly-CSharp.dll" Algorithm="SHA256">
       <Output TaskParameter="Items" ItemName="CheckedGameAssembly" />
     </GetFileHash>
-    <Error Condition="'%(CheckedGameAssembly.FileHash)' != '7736DA3FF7D3278D7EEA21E7205D1B19FEF173643C4F86CAD034C829B9997D6D'"
-           Code="EAE004" Text="Unexpected Assembly-CSharp.dll hash. This adapter was checked against the local Steam Build 27316719 assembly only. Re-verify APIs before targeting another build." />
+    <Error Condition="'%(CheckedGameAssembly.FileHash)' != 'EF911B18E4A8E918078A73750544035380C96FAF4BAC3D828C209FCCC89CDE59'"
+           Code="EAE004" Text="Unexpected Assembly-CSharp.dll hash. This adapter was checked against the local Steam Build 27617545 assembly only. Re-verify APIs before targeting another build." />
   </Target>
 </Project>

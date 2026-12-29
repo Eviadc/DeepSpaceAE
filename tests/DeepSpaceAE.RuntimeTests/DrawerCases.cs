@@ -390,9 +390,17 @@ public sealed partial class RuntimePilot
         Check(WaterHelper.GetFreeCapacity(tank)==1 && WaterHelper.GetTotalVolume(source)==3,"A fractional ratio unit entered the drawer.");
 
         var cards=(GameGridInventory)Adapter.Static("FluidDrawer","Upgrades",tank)!;
+        Mix(tank,500000,0);
+        var buyer=new StoreClient { willAcceptItem=vessel=>vessel.IsTag("WATER") && WaterHelper.GetWaterPurity(vessel)>=9990 };
+        Check(buyer.IsClientBuyingThisItem(tank),"Unupgraded pure water fixture was not accepted.");
+        long basePrice=tank.GetBaseValue(),installedValue=0;
         for(int i=1;i<=5;i++)
         {
-            Put(cards,Product+".capacity_upgrade");
+            var installed=Put(cards,Product+".capacity_upgrade");
+            installedValue+=installed.unitValue;
+            Check(!buyer.IsClientBuyingThisItem(installed) && buyer.IsClientBuyingThisItem(tank),
+                "Water buyer treated an installed capacity card as separate merchandise.");
+            Check(tank.GetBaseValue()==basePrice+installedValue,"Installed upgrade value was missing or counted twice.");
             Check(WaterHelper.GetTotalCapacityML(tank)==1000*(1<<(2*i)),"Wrong capacity at upgrade "+i);
         }
         var extra=Spawn(Product+".capacity_upgrade"); Add(extra);
@@ -401,7 +409,15 @@ public sealed partial class RuntimePilot
         var card=cards.childItems.Last(); Adapter.Move(card,root);
         Check(cards.TryFindOneValidInventorySlot(wrong)==null || cards.TryFindOneValidInventorySlot(wrong).numTransfer==0,"Tag card accepted as a capacity upgrade.");
         Check(WaterHelper.GetTotalCapacityML(tank)==256000,"Safe downgrade did not recompute capacity.");
+        Check(tank.GetBaseValue()==basePrice+installedValue-card.unitValue,"Removing a capacity card did not deduct its value.");
         Adapter.Move(card,cards); extra.Destroy();
+        Check(tank.GetBaseValue()==basePrice+installedValue && buyer.IsClientBuyingThisItem(tank),
+            "Reinstalling a card changed the price or the sale decision.");
+        buyer.clientBlackIdList.Add(tank.identifier);
+        Check(!buyer.IsClientBuyingThisItem(tank),"Drawer bypassed the buyer's blacklist.");
+        buyer.clientBlackIdList.Clear();
+        Mix(tank,400000,100000);
+        Check(!buyer.IsClientBuyingThisItem(tank),"Drawer bypassed the buyer's purity requirement.");
         Mix(tank,0,65000001); // Removing either card alone fits; removing both would overflow.
         var selection=(List<GameItemElement>)Adapter.Field(ItemMultiSelectHandler.current,"selectedItems")!;
         var previous=selection.ToArray();

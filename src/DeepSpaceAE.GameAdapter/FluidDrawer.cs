@@ -20,6 +20,17 @@ internal static class FluidDrawer
     internal static bool CanRemove(GameItem drawer,int count)
         =>WaterHelper.GetTotalVolume(drawer)<=Capacity(Upgrades(drawer).childItems.Count-count);
 
+    // GetBaseValue and GetNegociatedValue already add each installed item once.
+    // Keep the real cards attached so prices also follow removals, refills and loads.
+    internal static bool ContainsOnlyUpgrades(GameItem drawer)
+    {
+        if (!IsDrawer(drawer) || !upgrades.TryGetValue(drawer, out var bay)) return false;
+        var contents = drawer.FindAllChildItems();
+        return contents.Count > 0 && contents.All(card =>
+            ReferenceEquals(card.parentInventory, bay) && card.identifier == PartStorage.Capacity
+            && card.unitCount == 1 && !card.IsTag("NOT_FOR_RESALE"));
+    }
+
     internal static GameItem Create()
     {
         var item=ItemDirectory.CreateEmptyItem(Id);
@@ -58,6 +69,19 @@ internal static class FluidDrawer
             return new List<ItemSpriteModifier>{ new(overlay,Vector2.zero,color:tint) };
         };
         return item;
+    }
+}
+
+// A water buyer is purchasing one upgraded vessel. Keep the native checks on
+// the vessel itself, including its water label, and keep the normal sale path.
+[HarmonyPatch(typeof(StoreClient), nameof(StoreClient.IsClientRefusingItem))]
+internal static class FluidDrawerSalePatch
+{
+    [HarmonyPrefix]
+    private static void Prefix(GameItem gameItem, ref bool ignoreContents)
+    {
+        if (!ignoreContents && FluidDrawer.ContainsOnlyUpgrades(gameItem))
+            ignoreContents = true;
     }
 }
 

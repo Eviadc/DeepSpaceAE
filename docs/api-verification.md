@@ -1,7 +1,7 @@
 # 游戏API绑定
 
-目标：Windows x64，101-Rev5，Application.version `1.0.1.5`，Steam Build `27316719`。
-Assembly-CSharp.dll SHA-256：`7736da3ff7d3278d7eea21e7205d1b19fef173643c4f86cad034c829b9997d6d`。
+目标：Windows x64，102-Rev2，Application.version `1.0.2.2`，Steam Build `27617545`。
+Assembly-CSharp.dll SHA-256：`ef911b18e4a8e918078a73750544035380c96faf4bac3d828c209fccc89cde59`。
 构建对该程序集实施版本门禁；更换游戏版本需重新核验，不能仅修改哈希。
 
 | 功能 | 绑定与约束 |
@@ -25,6 +25,13 @@ Harmony目标必须是具体方法；不修补抽象GameItem.Destroy。打包前
 
 游戏指南与APIChanges可辅助定位，但开发中API不自动视为已发布接口。
 编译与PE审计不执行Unity、Harmony、物品副作用或保存读取；这些范围须按[功能用例](functional-cases.md)分别验收。
+
+## 102-Rev2 适配（0.18.3-alpha）
+
+- 核对本机 Steam Build 27617545 的 `PlayerStore.VERSION` 和 `ModGameVersion.Current`，分别为 `102-Rev2` 和 `1.0.2.2`。
+- `StoreClient.IsClientRefusingItem(GameItem, bool)` 会逐件检查容器内容。仅当流体抽屉内全是本抽屉升级槽中的可售容量卡时，使用原版的 `ignoreContents` 参数。顾客仍检查商品本身、品级和黑名单，`PlayerStore.CanSellThisItem` 继续处理固定、验货与预算。
+- `GameItem.GetBaseValue` 和 `GetNegociatedValue` 都通过 `GetItemMiscValue` 计入实际子物品价值。装卡加值、拆卡减值均取自当前库存。液体操作会重算 `unitValue`，另外往该字段或容器底价累加会重复计价。成交沿用 `SellItem` 和 `SoldItem.MoveToSoldBag`，卡留在抽屉内。
+- 购买路径仍经 `OnItemBought` 和 `MoveDealItemToInventory`。原版 `WaterHelper.TransferLiquid` 只转移液体，不搬动升级卡。
 
 ## 101-Rev5 适配（0.18.2-alpha）
 

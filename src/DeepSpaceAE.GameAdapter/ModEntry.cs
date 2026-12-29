@@ -35,7 +35,7 @@ public sealed class ModEntry : IMod
         session = new GameSession(log);
         ActiveSession = session;
         acquisition=new Acquisition(log,session);
-        log.Log("DeepSpaceAE 0.18.2 / 101-Rev5 initialized.");
+        log.Log("DeepSpaceAE 0.18.3 / 102-Rev2 initialized.");
     }
 
     public void OnEnable()
